@@ -162,9 +162,11 @@ if ('serviceWorker' in navigator) {
       <button id="playBtn" class="hw play-on">PLAY / STOP</button>
       <button id="kickBtn" class="hw">909 KICK</button>
       <button id="hatsBtn" class="hw">909 HATS</button>
+      <button id="snareBtn" class="hw" title="rullante sul 2 e sul 4 (passi 4 e 12); nei clip della traccia HATS la nota 38 è il rullante">SNARE</button>
       <button id="padBtn" class="hw">PAD Φ</button>
       <button id="polyBtn" class="hw">POLYLOG Li<sub>s</sub></button>
       <button id="bassBtn" class="hw">BASS OFFBEAT</button>
+      <button id="bassRndBtn" class="hw" title="sceglie a caso la melodia (1-64) e la metrica del basso" onclick="randomBass()">RANDOM BASS</button>
       <button id="arpBtn" class="hw">ARP</button>
       <button id="holdBtn" class="hw">HOLD</button>
       <button id="loopBtn" class="hw">ACID SEQ</button>
@@ -202,6 +204,8 @@ if ('serviceWorker' in navigator) {
       <button id="tgt2" class="hw on" style="padding:2px 6px;font-size:0.62rem" onclick="setTargetSlot(2)">ACID 303</button>
       <button id="tgt3" class="hw" style="padding:2px 6px;font-size:0.62rem" onclick="setTargetSlot(3)">POLYLOG Li</button>
       <button id="tgt4" class="hw" style="padding:2px 6px;font-size:0.62rem" onclick="setTargetSlot(4)">BASS</button>
+      <span style="width:10px"></span>
+      <button id="sessBtn" class="hw on" style="padding:2px 6px;font-size:0.62rem" title="acceso: i comandi e i preset modificano il suono del clip selezionato nella session (~); spento: modificano lo strumento intero" onclick="toggleSession()">SESSION</button>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px">
       <span style="font-size:0.56rem;color:#8a8f98;width:78px">PRESET</span>
@@ -310,7 +314,7 @@ if ('serviceWorker' in navigator) {
 <script>
 let ctx, node, N = 1024;
 let bassOn = false;
-let playing = true, holdOn = false, kickOn = false, hatsOn = false, padOn = false, polyOn = false, arpOn = false, loopOn = false, loopPat = 0, polyPat = 0;
+let playing = true, holdOn = false, kickOn = false, hatsOn = false, snareOn = false, padOn = false, polyOn = false, arpOn = false, loopOn = false, loopPat = 0, polyPat = 0;
 let wasmDirty = false, wasmBusy = false;
 
 const knobSpecs = [
@@ -347,6 +351,9 @@ const knobSpecs = [
   { id:'padgate',grp:'mix',   lbl:'PAD GATE',   sub:'16 passi dal modulo di Φ (0 sostenuto)', min:0, max:1, val:1, dec:0, wasm:false, fmt: v => v >= 0.5 ? 'ON' : 'OFF' },
   { id:'padMet', grp:'mix',   lbl:'PAD METRIC', sub:'12 Metriche & Poliritmi', min:0, max:11, val:1, dec:0, wasm:false },
   { id:'polyPat',grp:'mix',   lbl:'POLY MELODY',sub:'65 melodie dalla tabella (0..64)', min:0, max:64, val:0, dec:0, wasm:false },
+  { id:'snareVol',grp:'mix',  lbl:'SNARE',      sub:'livello del rullante', min:0.0, max:1.0, val:0.5, dec:2, wasm:false },
+  { id:'bassMet',grp:'mix',   lbl:'BASS METRIC', sub:'12 Metriche & Poliritmi', min:0, max:11, val:1, dec:0, wasm:false },
+  { id:'bassPat',grp:'mix',   lbl:'BASS MELODY', sub:'0 offbeat · 1..64 melodie dalla tabella', min:0, max:64, val:0, dec:0, wasm:false },
   { id:'loopPat',grp:'mix',   lbl:'ACID MELODY',sub:'65 sequenze dalla tabella (0..64)', min:0, max:64, val:0, dec:0, wasm:false },
   { id:'polyMode',grp:'mix',  lbl:'POLY FORMULA',sub:'0:Mel 1:Li 2:ℙ 3:ζ', min:0, max:3, val:0, dec:0, wasm:false },
   { id:'polyOct',grp:'mix',   lbl:'POLY OCTAVES',sub:'Estensione 1..4', min:1, max:4, val:2, dec:0, wasm:false },
@@ -564,9 +571,9 @@ function sendMatrix() { if (node) node.port.postMessage({ type: 'matrix', grid: 
 function sendParamsToWorklet() {
   if (!node) return;
   if (window.songSend && !window.songSent) { window.songSent = true; songSend(); if (window.songMixSend) songMixSend(); }
-  node.port.postMessage({ type: 'seq', playing, holdOn, kickOn, kickVol: state.kvol, hatsOn, hatsVol: state.hvol, hatClosedDec: state.hcdec, hatOpenDec: state.hodec, hatTone: state.htone, hatGroove: Math.round(state.hgroove), hatsVol: state.hvol, hatClosedDec: state.hcdec, hatOpenDec: state.hodec, hatTone: state.htone, hatsVol: state.hvol, hatDecay: state.hdec, arpOn, arpMode: Math.round(state.arpMode), arpOct: Math.round(state.arpOct), arpDiv: Math.round(state.arpDiv), loopOn, loopPat: Math.round(state.loopPat), bpm: state.bpm });
+  node.port.postMessage({ type: 'seq', playing, holdOn, kickOn, snareOn, kickVol: state.kvol, hatsOn, hatsVol: state.hvol, hatClosedDec: state.hcdec, hatOpenDec: state.hodec, hatTone: state.htone, hatGroove: Math.round(state.hgroove), hatsVol: state.hvol, hatClosedDec: state.hcdec, hatOpenDec: state.hodec, hatTone: state.htone, hatsVol: state.hvol, hatDecay: state.hdec, arpOn, arpMode: Math.round(state.arpMode), arpOct: Math.round(state.arpOct), arpDiv: Math.round(state.arpDiv), loopOn, loopPat: Math.round(state.loopPat), bpm: state.bpm });
   node.port.postMessage({ type: 'kickParams', kSub: state.ksub, kPunch: state.kpunch, kDecay: state.kdec, kDrive: state.kdrv, kAttack: state.katt, kHarm: state.kharm });
-  node.port.postMessage({ type: 'layers', echoes: window.instrEcho, padOn, padChordMode: Math.round(state.padCh), padMetric: Math.round(state.padMet), padVol: state.padvol, padVoices: (state.padVoices || 8), polyOn, polyMode: Math.round(state.polyMode), polyOct: Math.round(state.polyOct), polyPat: Math.round(state.polyPat), polyDiv: Math.round(state.polyDiv), polyDec: state.polyDec, polyVol: state.polyvol, echoAmt: state.echo, cutoff: 14000, vcf: window.instrVcf, reso: state.reso, egAmt: state.egamt, egDec: state.egdec, kbTargets: kbT, bassOn, bassVol: state.bassvol, padGate: Math.round(state.padgate), padMode: Math.round(state.padmode) });
+  node.port.postMessage({ type: 'layers', echoes: window.instrEcho, padOn, padChordMode: Math.round(state.padCh), padMetric: Math.round(state.padMet), bassMetric: Math.round(state.bassMet), snareVol: state.snareVol, bassPat: Math.round(state.bassPat), padVol: state.padvol, padVoices: (state.padVoices || 8), polyOn, polyMode: Math.round(state.polyMode), polyOct: Math.round(state.polyOct), polyPat: Math.round(state.polyPat), polyDiv: Math.round(state.polyDiv), polyDec: state.polyDec, polyVol: state.polyvol, echoAmt: state.echo, cutoff: 14000, vcf: window.instrVcf, reso: state.reso, egAmt: state.egamt, egDec: state.egdec, kbTargets: kbT, bassOn, bassVol: state.bassvol, padGate: Math.round(state.padgate), padMode: Math.round(state.padmode) });
   node.port.postMessage({ type: 'env', attack: state.att, release: state.rel, gain: state.gain });
   sendEnvelopes();
 }
@@ -577,8 +584,10 @@ let targetSlot = 2, kbT = 1;   // kbT: what the keys play, lead 1, pad 2, polylo
 const TKEYS = ['r', 'sr', 'si', 'ar', 'ai'], TTRACK = [0, 4, 3, 5, 2, 1], TNAME = ['KICK', 'PAD', 'ACID', 'POLY', 'BASS', 'HATS'], TDEST = [0, 1, 2, 3, 4, 61];
 const SND = [[0.35, 3.4, 0.0, 1.0, 0.0], [0.85, 2.1, 1.5, 1.7, 0.3], [0.94, 1.35, 4.5, 1.4, 0.4], [0.94, 1.6, 5.5, 1.0, 0.0], [0.94, 1.35, 4.5, 1.4, 0.4], [1.0, 0.5, 14.13, 1.0, 0.0]];
 const sameSnd = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+let sessionEdit = true;
+function toggleSession() { sessionEdit = !sessionEdit; document.getElementById('sessBtn').classList.toggle('on', sessionEdit); showTarget(); }
 function editRef() {
-  const c = window.focusClip ? window.focusClip(TTRACK[targetSlot]) : null;
+  const c = sessionEdit && window.focusClip ? window.focusClip(TTRACK[targetSlot]) : null;
   return { c, params: c && c.clip.snd ? c.clip.snd : SND[targetSlot] };
 }
 // the table of the parameters p, computed in one of the four tables of the engine (kick and hats 0, pad 1, acid and bass 2, polylog 3) and sent to the slot dst of the worklet
@@ -659,7 +668,7 @@ function showTarget() {
   if (Module._compute_slot) showScope(computeSnd(targetSlot, e.params));
 }
 function setTargetSlot(s) {
-  targetSlot = s; window.lastInstr = TTRACK[s];
+  targetSlot = s; window.lastInstr = TTRACK[s]; if (window.sessionInstr) window.sessionInstr(TTRACK[s]);
   // the keys play the instrument chosen in the oscillator; the buttons under the keyboard can still change it
   kbT = [8, 2, 1, 4, 16, 32][s]; showKbT(); if (node) sendParamsToWorklet();
   [0, 1, 2, 3, 4, 5].forEach(id => { const b = document.getElementById('tgt' + id); if (b) b.classList.toggle('on', id === s); });
@@ -669,7 +678,7 @@ window.refreshTarget = showTarget;
 // the instrument in use (a track of the session): the last one clicked or selected; its parameters are those of its clip when it has its own
 window.lastInstr = 3;
 window.instrParams = t => { const k = t === 6 ? 2 : TTRACK.indexOf(t), c = window.focusClip ? window.focusClip(t) : null; return { p: c && c.clip.snd ? c.clip.snd : SND[k], clip: c ? c.s + 1 : 0 }; };
-[['kickBtn', 0], ['hatsBtn', 1], ['bassBtn', 2], ['loopBtn', 3], ['padBtn', 4], ['polyBtn', 5]].forEach(([id, t]) => document.getElementById(id).addEventListener('click', () => { window.lastInstr = t; }));
+[['kickBtn', 0], ['hatsBtn', 1], ['bassBtn', 2], ['loopBtn', 3], ['padBtn', 4], ['polyBtn', 5]].forEach(([id, t]) => document.getElementById(id).addEventListener('click', () => { window.lastInstr = t; if (window.sessionInstr) window.sessionInstr(t); }));
 let choirKey = '';
 function runWasmLead() {
   if (!Module._compute_slot) return;
@@ -719,12 +728,18 @@ const ACID = {
   rubber:  { r: 0.980, sr: 1.3,  cutoff: 1200, egamt: 2.0, egdec: 0.35, eres: 1.4, edec: 0.40, esus: 0.8 },
   scream:  { r: 0.985, sr: 0.8,  cutoff: 6000, egamt: 3.0, egdec: 0.60, eres: 2.0, edec: 0.60, esus: 0.8 },
 };
-function acidPreset(name) {
-  setTargetSlot(2);
+function acidPreset(name, keep) {
+  if (!keep) setTargetSlot(2);
   Object.assign(state, { si: 0, ar: 1, ai: 0, eatk: 0.003, erel: 0.02 }, ACID[name]);
   ['r', 'sr', 'si', 'ar', 'ai', 'eatk', 'edec', 'esus', 'erel', 'eres', 'cutoff', 'egamt', 'egdec'].forEach(id => { if (knobEls[id]) knobEls[id].refresh(); });
   onKnobChange(true);
 }
+// a set of the oscillator for a clip of the session drawer: the sound of the clip that is selected there
+window.sessionSet = (track, name) => {
+  sessionEdit = true; document.getElementById('sessBtn').classList.add('on');
+  setTargetSlot(track === 6 ? 2 : TTRACK.indexOf(track));
+  if (name === 'sub') setPreset(0.45, 3.0, 0, 1.0, 0); else if (name === 'pad') setPreset(0.88, 1.8, 2.5, 1.4, 0.3); else acidPreset(name, true);
+};
 function setPreset(r, sr, si, ar, ai) { Object.assign(state, { r, sr, si, ar, ai }); ['r','sr','si','ar','ai'].forEach(id => { if (knobEls[id]) knobEls[id].refresh(); }); onKnobChange(true); }
 function setKickPreset(ksub, kpunch, kdec, kdrv, katt, kharm) { const o = { ksub, kpunch, kdec, kdrv, kharm: kharm === undefined ? 64 : kharm }; if (katt !== undefined) o.katt = katt; Object.assign(state, o); Object.keys(o).forEach(id => { if (knobEls[id]) knobEls[id].refresh(); }); onKnobChange(false); }
 function syncRhythmButtons() {
@@ -770,6 +785,15 @@ function toggleBtn(id, getter, setter) {
 }
 toggleBtn('holdBtn', () => holdOn, v => holdOn = v); toggleBtn('kickBtn', () => kickOn, v => kickOn = v);
 toggleBtn('hatsBtn', () => hatsOn, v => hatsOn = v);
+toggleBtn('snareBtn', () => snareOn, v => snareOn = v);
+// the melody and the metric of the bass at random; the plain metrics (16 steps) come more often than the odd ones
+function randomBass() {
+  const metrics = [1, 1, 1, 1, 1, 2, 3, 4, 8, 0, 5, 6, 7, 9, 10, 11];
+  state.bassPat = 1 + Math.floor(Math.random() * 64); state.bassMet = metrics[Math.floor(Math.random() * metrics.length)];
+  ['bassPat', 'bassMet'].forEach(id => { if (knobEls[id]) knobEls[id].refresh(); });
+  if (!bassOn) document.getElementById('bassBtn').click();
+  if (node) sendParamsToWorklet();
+}
 toggleBtn('bassBtn', () => bassOn, v => bassOn = v); toggleBtn('padBtn', () => padOn, v => padOn = v); toggleBtn('polyBtn', () => polyOn, v => polyOn = v);
 toggleBtn('arpBtn', () => arpOn, v => arpOn = v); toggleBtn('loopBtn', () => loopOn, v => loopOn = v);
 
@@ -916,6 +940,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); wind
 if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(); await window._dp.userChoice; window._dp = null; _ib.style.display = 'none'; };
 
 </script>
+<script src="loops.js?v=1"></script>
 <aside id="songPanel" class="song-panel" aria-hidden="true">
   <div class="sx-plate"><span class="sx-title">LICH</span><span><button id="modeSong" class="on">SONG</button> <button id="modeLab">ZETA 3D LAB</button></span><span>
     <button id="sxCompact">COMPACT</button> <button id="sxHalf">50%</button> <button id="sxFull">FULL SCREEN</button> <button id="spClose">✕</button></span></div>
@@ -925,6 +950,8 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
     <span style="margin-left:8px">CLIP</span><button id="sxLen1" class="on">1 BAR</button><button id="sxLen2">2</button><button id="sxLen4">4</button><button id="sxLen8">8</button>
     <button id="sxAuto">AUTO PATTERN</button><button id="sxClear">CLEAR NOTES</button><button id="sxDel">DELETE CLIP</button><button id="spScale">SCALE: CHROMATIC</button>
   </div>
+  <div class="sx-bar"><span>LOOPS</span><select id="sxLoopSet"></select><span>KEY</span><select id="sxLoopKey" title="tonalità dei loop (la stessa per tutti i set, così si possono mixare)"><option value="0">A</option><option value="1">A#</option><option value="2">B</option><option value="3">C</option><option value="4">C#</option><option value="5">D</option><option value="6">D#</option><option value="7">E</option><option value="8">F</option><option value="9">F#</option><option value="10">G</option><option value="11">G#</option></select><button id="sxLoopLoad" title="riempie le scene 1-3 delle tracce con i loop del set; il tempo non cambia">LOAD IN SCENES 1-3</button><span>MIX</span><span id="sxLoopFor" style="color:#ffb000"></span><select id="sxLoopPick" title="un loop di qualunque set per il clip selezionato (la traccia è quella del clip)"><option value="">pick a loop for the selected clip…</option></select><span id="sxLoopInfo" style="margin-left:8px"></span></div>
+  <div class="sx-bar"><span>SET</span><button data-set="sub">SUB</button><button data-set="pad">PAD</button><button data-set="saw">303 SAW</button><button data-set="squelch">SQUELCH</button><button data-set="rubber">RUBBER</button><button data-set="scream">SCREAM</button><span id="sxSetName" style="margin-left:8px"></span></div>
   <div class="sx-bar sx-status" id="sxStatus"></div>
   <div class="sx-grid" id="sxGrid"></div>
   <div class="sx-bar"><span id="sxEditName">PIANO ROLL</span><span class="sp"></span><span>VEL</span><button id="sxVel60">60</button><button id="sxVel100" class="on">100</button><button id="sxVel127">127</button><button id="sxUp">OCT ▲</button><button id="sxDown">OCT ▼</button></div>
@@ -1045,7 +1072,7 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
   function sendFocus() { post({ type: 'focus', f: last.map((s, t) => s >= 0 && clips[t][s] && clips[t][s].snd ? slotOf(t, s) : -1) }); }
   window.focusClip = t => { const s = last[t]; return s >= 0 && clips[t][s] ? { t, s, clip: clips[t][s], slot: slotOf(t, s) } : null; };
   window.clipSoundChanged = (t, s) => { save(); sendClip(t, s); paint(t, s); };
-  function select(t, s) { sel = { t, s }; last[t] = s; base = null; window.lastInstr = t; sendFocus(); window.refreshTarget(); }
+  function select(t, s) { sel = { t, s }; last[t] = s; base = null; window.lastInstr = t; sendFocus(); window.refreshTarget(); if (window.__fillPick) window.__fillPick(); }
   function ensureClip(t, s) { if (!clips[t][s]) { clips[t][s] = { bars: len, auto: false, notes: [] }; save(); sendClip(t, s); } return clips[t][s]; }
   // power on and transport running, so that a launch is heard
   async function ready() {
@@ -1066,7 +1093,7 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
 
   function build() {
     grid.textContent = '';
-    const head = txt => { const h = document.createElement('div'); h.className = 'sx-head'; h.textContent = txt; grid.appendChild(h); };
+    const head = (txt, t) => { const h = document.createElement('div'); h.className = 'sx-head'; h.textContent = txt; if (typeof t === 'number') { h.style.cursor = 'pointer'; h.title = 'choose ' + txt + ': the loops of the MIX menu are its own'; h.onclick = () => window.sessionInstr(t); } grid.appendChild(h); };
     TR.forEach(head); head('SCENE');
     for (let s = 0; s < NS; s++) {
       for (let t = 0; t < 7; t++) {
@@ -1093,6 +1120,30 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
   }; });
   $('sxAuto').onclick = () => { if (sel.t === 6) return; const k = ensureClip(sel.t, sel.s); k.auto = !k.auto; save(); sendClip(sel.t, sel.s); paintAll(); };
   $('sxClear').onclick = () => { const k = clips[sel.t][sel.s]; if (k) { k.notes = []; save(); sendClip(sel.t, sel.s); paintAll(); } };
+  for (const n of Object.keys(window.LOOPSETS || {})) { const o = document.createElement('option'); o.value = n; o.textContent = n; $('sxLoopSet').appendChild(o); }
+  const loopKey = () => 45 + (+$('sxLoopKey').value || 0);
+  // the loops of every set that exist for the track of the selected clip; chosen one by one they are mixed: a kick of one set, a bass of another
+  function fillPick() {
+    const m = $('sxLoopPick'), name = TR[sel.t]; $('sxLoopFor').textContent = name;
+    m.innerHTML = '<option value="">' + name + (sel.t > 5 ? ' has no loops' : ' loops: pick one…') + '</option>';
+    if (sel.t > 5) return;
+    for (const n of Object.keys(window.LOOPSETS || {})) window.LOOPSETS[n].scenes.forEach((sc, i) => { if (window.loopClip(n, i, sel.t)) { const o = document.createElement('option'); o.value = n + '|' + i; o.textContent = name + ' · ' + n + ' · ' + sc.name; m.appendChild(o); } });
+  }
+  // the instrument chosen (a header of the grid, its button, or the target of the oscillator): the MIX menu lists only its loops, and they go to its clip of the selected scene
+  window.sessionInstr = t => { if (!(t >= 0 && t <= 6) || t === sel.t) return; sel = { t, s: sel.s }; base = null; fillPick(); paintAll(); };
+  $('sxLoopPick').onchange = () => {
+    const v = $('sxLoopPick').value; if (!v || sel.t > 5) return;
+    const [n, i] = v.split('|'); clips[sel.t][sel.s] = window.loopClip(n, +i, sel.t, loopKey()); sendClip(sel.t, sel.s); save(); paintAll();
+    $('sxLoopInfo').textContent = n + ' · ' + window.LOOPSETS[n].scenes[+i].name + ' → ' + TR[sel.t] + ' clip ' + (sel.s + 1); $('sxLoopPick').value = '';
+  };
+  window.__fillPick = fillPick; fillPick();
+  $('sxLoopLoad').onclick = () => {
+    const name = $('sxLoopSet').value, S = window.LOOPSETS[name]; if (!S) return;
+    if (arm) disarm();
+    for (let s = 0; s < S.scenes.length; s++) for (let t = 0; t < 6; t++) { clips[t][s] = window.loopClip(name, s, t, loopKey()); sendClip(t, s); }
+    save(); paintAll(); $('sxLoopInfo').textContent = name + ' loaded in the scenes 1-' + S.scenes.length + ': ' + S.scenes.map(x => x.name).join(' · ') + ' (the tempo is unchanged)';
+  };
+  document.querySelectorAll('[data-set]').forEach(b => { b.onclick = () => { if (!clips[sel.t][sel.s]) { $('sxSetName').textContent = 'select a clip first'; return; } window.sessionSet(sel.t, b.dataset.set); $('sxSetName').textContent = b.textContent + ' → clip ' + (sel.s + 1); }; });
   $('sxDel').onclick = () => { if (arm && arm.t === sel.t && arm.s === sel.s) disarm(); clips[sel.t][sel.s] = null; save(); sendClip(sel.t, sel.s); paintAll(); };
 
   // the mixer: the gains that the worklet gets are the faders with the mutes and the solos applied (the master is not muted by a solo)

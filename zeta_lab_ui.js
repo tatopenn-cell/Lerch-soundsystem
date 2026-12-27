@@ -3,7 +3,7 @@
 (function () {
   const $ = id => document.getElementById(id), panel = $('songPanel'), G = 121, TAU = 2 * Math.PI;
   const NAMES = ['ζ(s)', 'ζ(s, a)', 'Φ(r, s, a)'], HOME = [-1, 2, 0, 35];
-  let worker = null, ready = false, busy = false, tipBusy = false, rpcId = 0, loading = null, gl = null, prog, bufs = {}, nTri = 0, nLine = 0, timer = 0;
+  let fast = false, steady = 0, refine = 0, worker = null, ready = false, busy = false, tipBusy = false, rpcId = 0, loading = null, gl = null, prog, bufs = {}, nTri = 0, nLine = 0, timer = 0;
   let win = HOME.slice(), cam = { yaw: -0.65, pitch: 0.62, dist: 4.9 }, data = null, pin = null, hover = null, drag = null;
   const rpc = new Map();
   const opt = { kind: 0, z: 'abs', deg: 0, pal: 'matrix', draw: 'mesh', nodes: true };
@@ -48,7 +48,7 @@
 
   // ---- numbers: sampled in the worker; one request at a time, and a result that no longer matches the window or the options is dropped and asked again
   function request() {
-    return { cmd: 'build', kind: opt.kind, r: par.r, ar: par.ar, ai: par.ai, win: win.slice(), deg: opt.deg, G, step: opt.z === 'err' ? 1 : 4 };
+    return { cmd: 'build', kind: opt.kind, r: par.r, ar: par.ar, ai: par.ai, win: win.slice(), deg: opt.deg || (fast ? 32 : 0), G, step: opt.z === 'err' ? 1 : 4 };
   }
   function same(a, b) {
     return a.kind === b.kind && a.r === b.r && a.ar === b.ar && a.ai === b.ai && a.deg === b.deg && a.step === b.step && a.win.every((v, i) => v === b.win[i]);
@@ -88,7 +88,13 @@
     ['labS0', 'labS1', 'labT0', 'labT1'].forEach((id, i) => { $(id).value = +win[i].toPrecision(6); });
     $('labPar').textContent = opt.kind === 0 ? '' : 'a = ' + par.ar.toFixed(2) + (par.ai < 0 ? ' − ' : ' + ') + Math.abs(par.ai).toFixed(2) + 'i' + (opt.kind === 2 ? ' · r = ' + par.r.toFixed(3) : '');
   }
-  function later() { clearTimeout(timer); timer = setTimeout(compute, 120); }
+  function later() { clearTimeout(timer); fast = false; timer = setTimeout(compute, 120); }
+  // the lab follows the instrument: while it moves, a build at a low degree at most every 40 ms (a throttle: a timer that restarts at every step never fires); at rest the full degree
+  function follow() {
+    fast = true;
+    if (!steady) steady = setTimeout(() => { steady = 0; compute(); }, 40);
+    clearTimeout(refine); refine = setTimeout(() => { fast = false; compute(); }, 350);
+  }
 
   // ---- WebGL2
   function initGL() {
@@ -280,9 +286,12 @@
   new ResizeObserver(() => draw()).observe(view);
   // the window around the point s of an instrument, with its z = r and a; before the module is loaded it is only remembered
   function look(kind, r, ar, ai, sigma, t) {
+    const same = opt.kind === kind && data !== null;
     opt.kind = kind; $('labKind').value = String(kind); par.r = Math.min(0.98, r); par.ar = ar; par.ai = ai;
-    win = [sigma - 1.5, sigma + 1.5, t - 8, t + 8]; pin = { s: sigma, t };
-    if (ready) later();
+    const w = win, ds = w[1] - w[0], dt = w[3] - w[2];
+    if (!(same && sigma > w[0] + 0.15 * ds && sigma < w[1] - 0.15 * ds && t > w[2] + 0.15 * dt && t < w[3] - 0.15 * dt)) win = [sigma - 1.5, sigma + 1.5, t - 8, t + 8];
+    pin = { s: sigma, t };
+    if (ready) follow();
   }
   window.zetaLab = { look, state: () => ({ win, opt, n: data && data.n, emax: data && data.emax, count: data && data.count, ms: data && data.ms, pin }), setWin, mode };
 })();
