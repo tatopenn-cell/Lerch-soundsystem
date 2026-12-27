@@ -174,6 +174,7 @@
   }
 
   function build() {
+    if (!window.APP) return;   // the MUSIC 3D panel is for the app; the effect of Ariadne is sound and stays
     const style = document.createElement('style');
     style.textContent = '#m3View{display:flex;flex-direction:column}#m3View[hidden]{display:none}#m3View canvas{flex:1 1 auto;min-height:300px;width:100%;border:1px solid #0f8a32;background:#000;cursor:grab;touch-action:none}';
     document.head.appendChild(style);

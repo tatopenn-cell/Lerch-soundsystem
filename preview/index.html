@@ -205,7 +205,7 @@ if ('serviceWorker' in navigator) {
       <button id="tgt3" class="hw" style="padding:2px 6px;font-size:0.62rem" onclick="setTargetSlot(3)">POLYLOG Li</button>
       <button id="tgt4" class="hw" style="padding:2px 6px;font-size:0.62rem" onclick="setTargetSlot(4)">BASS</button>
       <span style="width:10px"></span>
-      <button id="sessBtn" class="hw on" style="padding:2px 6px;font-size:0.62rem" title="acceso: i comandi e i preset modificano il suono del clip selezionato nella session (~); spento: modificano lo strumento intero" onclick="toggleSession()">SESSION</button>
+      <button id="sessBtn" class="hw" style="padding:2px 6px;font-size:0.62rem" title="spento (di partenza): i comandi modificano lo strumento intero; acceso: modificano il suono del clip selezionato nella session (~), e lo strumento resta com'è" onclick="toggleSession()">SESSION</button>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px">
       <span style="font-size:0.56rem;color:#8a8f98;width:78px">PRESET</span>
@@ -584,7 +584,7 @@ let targetSlot = 2, kbT = 1;   // kbT: what the keys play, lead 1, pad 2, polylo
 const TKEYS = ['r', 'sr', 'si', 'ar', 'ai'], TTRACK = [0, 4, 3, 5, 2, 1], TNAME = ['KICK', 'PAD', 'ACID', 'POLY', 'BASS', 'HATS'], TDEST = [0, 1, 2, 3, 4, 61];
 const SND = [[0.35, 3.4, 0.0, 1.0, 0.0], [0.85, 2.1, 1.5, 1.7, 0.3], [0.94, 1.35, 4.5, 1.4, 0.4], [0.94, 1.6, 5.5, 1.0, 0.0], [0.94, 1.35, 4.5, 1.4, 0.4], [1.0, 0.5, 14.13, 1.0, 0.0]];
 const sameSnd = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
-let sessionEdit = true;
+let sessionEdit = false;
 function toggleSession() { sessionEdit = !sessionEdit; document.getElementById('sessBtn').classList.toggle('on', sessionEdit); showTarget(); }
 function editRef() {
   const c = sessionEdit && window.focusClip ? window.focusClip(TTRACK[targetSlot]) : null;
@@ -940,6 +940,10 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); wind
 if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(); await window._dp.userChoice; window._dp = null; _ib.style.display = 'none'; };
 
 </script>
+<script>
+// the heavy parts (the 3D views of the lab, SOUND and MUSIC 3D) are for the app: the installed page, the offline package, or ?full; the site stays light
+window.APP = matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:' || /[?&]full\b/.test(location.search);
+</script>
 <script src="loops.js?v=1"></script>
 <aside id="songPanel" class="song-panel" aria-hidden="true">
   <div class="sx-plate"><span class="sx-title">LICH</span><span><button id="modeSong" class="on">SONG</button> <button id="modeLab">ZETA 3D LAB</button></span><span>
@@ -1246,8 +1250,7 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
   window.songApi = { clips: () => clips, state: () => ({ on: onC.map((v, i) => v ? i : -1).filter(i => i >= 0), queued, arm, sel }) };
 })();
 </script>
-<script src="zeta_lab_ui.js?v=3"></script>
-<script src="sound_lab.js?v=3"></script>
-<script src="fx3d.js?v=5"></script>
+<script>if (window.APP) document.write('<script src="zeta_lab_ui.js?v=3"><\/script><script src="sound_lab.js?v=3"><\/script>'); else { const m = document.getElementById('modeLab'); if (m) m.style.display = 'none'; }</script>
+<script src="fx3d.js?v=6"></script>
 </body>
 </html>
