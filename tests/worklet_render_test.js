@@ -6,6 +6,7 @@ const ctx = { sampleRate: SR, registerProcessor: (n, c) => { Proc = c; }, AudioW
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('preview_src/lich_worklet.js', 'utf8') + '\nthis.__P = LichProcessor;', ctx);
 const P = ctx.__P;
+const WASM = { processorOptions: { wasm: fs.readFileSync(process.env.LICH_DSP_WASM || 'preview/lich_dsp.wasm') } };
 const buf = fs.readFileSync(process.argv[2] || 'tables.bin');
 const NL = buf.readInt32LE(0), N = 1024;
 let off = 4;
@@ -17,7 +18,7 @@ function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) {
   for (let len = 2; len <= n; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang); for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr; re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 
 function render(midi, cutoff, reso) {
-  const p = new P();
+  const p = new P(WASM);
   for (let s = 0; s < 4; s++) p.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   p.cutoff = cutoff; p.smCutoff = cutoff; p.reso = reso; p.smReso = reso;
   p.playing = false;
@@ -53,7 +54,7 @@ function measure(midi, cutoff, reso) {
 }
 // a cutoff swept up and down while a note plays must not click: the largest step of the output against its rms (a click is a spike of the first difference)
 function sweep(midi, lo, hi, q) {
-  const p = new P();
+  const p = new P(WASM);
   for (let s = 0; s < 4; s++) p.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   p.reso = q; p.smReso = q; p.playing = false;
   p.port.onmessage({ data: { type: 'noteOn', midi } });
@@ -100,7 +101,7 @@ for (const [midi, lo, hi] of [[57, 300, 16000], [69, 800, 16000]]) {
 
 // a note rendered with a setup of the processor: the output as one channel
 function renderSetup(setup, midi, seconds) {
-  const p = new P();
+  const p = new P(WASM);
   for (let s = 0; s < 4; s++) p.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   p.playing = false; p.reso = 1.0; p.smReso = 1.0;
   setup(p);
@@ -135,7 +136,7 @@ for (const [bit, name] of [[1, 'lead'], [2, 'pad'], [4, 'poly'], [8, 'kick']]) {
   check(Number.isFinite(r) && r > 1e-3, `keyboard on ${name}: rms ${r.toExponential(2)} (plays with the layer switched off)`);
 }
 {
-  const q = new P();
+  const q = new P(WASM);
   for (let s = 0; s < 4; s++) q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   q.spec(0);
   const rk = q.specRank[0].slice(0, 3).join(',');
@@ -171,18 +172,18 @@ for (const [bit, name] of [[1, 'lead'], [2, 'pad'], [4, 'poly'], [8, 'kick']]) {
   check(mn < 0.3 * mx, `pad gate from the modulus of the table: the pad level between 16th steps goes from ${mn.toExponential(1)} to ${mx.toExponential(1)}`);
 }
 {
-  const q = new P();
+  const q = new P(WASM);
   for (let s = 0; s < 4; s++) q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   let nacc = 0, nsld = 0; for (let id = 0; id < 65; id++) { const pt = q.lerchPattern(2, id, 36); nacc += pt.acc.filter(Boolean).length; nsld += pt.sld.filter(Boolean).length; }
   check(nacc > 100 && nsld > 20, `acid patterns from the table: accents ${nacc}, slides ${nsld} over 65 patterns`);
   let slid = 0;
   for (let id = 0; id < 65 && !slid; id++) {
-    const r = new P(); for (let s = 0; s < 4; s++) r.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
+    const r = new P(WASM); for (let s = 0; s < 4; s++) r.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
     r.loopOn = true; r.loopPat = id; r.arpDiv = 4;
-    for (let st = 0; st < 16; st++) { r.onClockStep(st); if (r.voices.some(v => v.slideTo > 0)) { slid = 1; break; } }
+    for (let st = 0; st < 16; st++) { r.onClockStep(st); if ([...Array(r.eng._eng_voice_count()).keys()].some(i => r.eng._eng_voice_info(i, 2) > 0)) { slid = 1; break; } }
   }
   check(slid === 1, 'a slide moves the held voice to the next note without a new trigger');
-  const z = new P(); for (let s = 0; s < 4; s++) z.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
+  const z = new P(WASM); for (let s = 0; s < 4; s++) z.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   z.padOn = true; z.padVol = 0.5; z.smPadVol = 0.5; z.process([], [[new Float32Array(128), new Float32Array(128)]]);
   const ton = 440 * Math.pow(2, (z.tonicMidi(45) - 69) / 12), chordSet = z.chordOffsets();
   const inSet = (f) => { const s = ((12 * Math.log2(f / ton) % 12) + 12) % 12; return chordSet.some(o => Math.abs(o - s) < 1e-6 || Math.abs(o - s + 12) < 1e-6 || Math.abs(o - s - 12) < 1e-6); };
@@ -202,9 +203,9 @@ for (const [bit, name] of [[1, 'lead'], [2, 'pad'], [4, 'poly'], [8, 'kick']]) {
   const pad = (mode, extra) => renderSetup(p => { p.kbTargets = 0; p.padOn = true; p.padVol = 0.5; p.smPadVol = 0.5; p.padMode = mode; if (extra) extra(p); }, 60, 1.6);
   const vio = pad(1), r = rms(vio, 0, 2400) / rms(vio, 57600, 72000);
   check(r < 0.2, `violins: level in the first 50 ms / after 1.2 s = ${r.toFixed(3)} (slow attack)`);
-  const q = new P(); for (let s = 0; s < 4; s++) q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
+  const q = new P(WASM); for (let s = 0; s < 4; s++) q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
   q.padMode = 1; q.padOn = true; q.process([], [[new Float32Array(128), new Float32Array(128)]]);
-  let vmin = 9, vmax = 0; for (let v = 0; v < 8; v++) { vmin = Math.min(vmin, q.padVib[v]); vmax = Math.max(vmax, q.padVib[v]); }
+  let vmin = 9, vmax = 0; for (let v = 0; v < 8; v++) { vmin = Math.min(vmin, q.heapF64()[(q.eng._eng_pad_vib_ptr() >> 3) + v]); vmax = Math.max(vmax, q.heapF64()[(q.eng._eng_pad_vib_ptr() >> 3) + v]); }
   check(vmax - vmin > 0.002 && vmax < 1.01 && vmin > 0.99, `violins: vibrato out of phase between voices (pitch factor ${vmin.toFixed(4)}..${vmax.toFixed(4)})`);
   // the brightness counts the harmonics under the cutoff, so it steps with the pitch: the check is made on the 12 tonics (the 12 points of the circle) and asks for the weakest one
   let rrMin = 1e9, rrAt = 0;
