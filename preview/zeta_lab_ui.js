@@ -3,8 +3,9 @@
 (function () {
   const $ = id => document.getElementById(id), panel = $('songPanel'), G = 121, TAU = 2 * Math.PI;
   const NAMES = ['ζ(s)', 'ζ(s, a)', 'Φ(r, s, a)'], HOME = [-1, 2, 0, 35];
-  let M = null, loading = null, gl = null, prog, bufs = {}, nTri = 0, nLine = 0, timer = 0;
+  let worker = null, ready = false, busy = false, tipBusy = false, rpcId = 0, loading = null, gl = null, prog, bufs = {}, nTri = 0, nLine = 0, timer = 0;
   let win = HOME.slice(), cam = { yaw: -0.65, pitch: 0.62, dist: 4.9 }, data = null, pin = null, hover = null, drag = null;
+  const rpc = new Map();
   const opt = { kind: 0, z: 'abs', deg: 0, pal: 'matrix', draw: 'mesh', nodes: true };
 
   const view = document.createElement('div');
@@ -27,23 +28,44 @@
   function load() {
     if (loading) return loading;
     loading = new Promise((ok, no) => {
-      const s = document.createElement('script'); s.src = 'zeta_lab.js?v=4';
-      s.onload = () => ZetaLab().then(m => { M = m; ok(); }, no); s.onerror = () => no(new Error('zeta_lab.js not found'));
-      document.head.appendChild(s);
+      try { worker = new Worker('zeta_lab_worker.js?v=1'); } catch (e) { no(e); return; }
+      worker.onerror = e => no(new Error(e.message || 'the worker of the lab failed'));
+      worker.onmessage = e => {
+        const m = e.data;
+        if (m.fatal) { no(new Error(m.fatal)); return; }
+        if (m.ready) { ready = true; ok(); return; }
+        const r = rpc.get(m.rid);
+        if (!r) return;
+        rpc.delete(m.rid);
+        if (m.error) r[1](new Error(m.error)); else r[0](m);
+      };
     });
     return loading;
   }
+  function call(msg) {
+    return new Promise((ok, no) => { msg.rid = ++rpcId; rpc.set(msg.rid, [ok, no]); worker.postMessage(msg); });
+  }
 
-  // ---- numbers
+  // ---- numbers: sampled in the worker; one request at a time, and a result that no longer matches the window or the options is dropped and asked again
+  function request() {
+    return { cmd: 'build', kind: opt.kind, r: par.r, ar: par.ar, ai: par.ai, win: win.slice(), deg: opt.deg, G, step: opt.z === 'err' ? 1 : 4 };
+  }
+  function same(a, b) {
+    return a.kind === b.kind && a.r === b.r && a.ar === b.ar && a.ai === b.ai && a.deg === b.deg && a.step === b.step && a.win.every((v, i) => v === b.win[i]);
+  }
   function compute() {
-    if (!M) return;
-    const t0 = performance.now();
-    M._lab_config(opt.kind, par.r, par.ar, par.ai);
-    // AUTO: the first degree whose error against the direct evaluation is below 1e-8, or the largest one
-    let n = 0, count = 0, err = Infinity;
-    for (const d of opt.deg ? [opt.deg] : [32, 64, 96, 128, 160]) { n = d; count = M._lab_build(d, win[0], win[1], win[2], win[3]); err = M._lab_check(); if (err < 1e-8) break; }
-    const nodes = Float32Array.from(M.HEAPF32.subarray(M._lab_nodes() >> 2, (M._lab_nodes() >> 2) + 3 * count));
-    const step = opt.z === 'err' ? 1 : 4, p = M._lab_grid(G, G, step) >> 2, g = M.HEAPF32.subarray(p, p + 3 * G * G);
+    if (!ready || busy) return;
+    busy = true;
+    const req = request();
+    $('labInfo').textContent = 'computing…';
+    call(req).then(res => {
+      busy = false;
+      if (!same(req, request())) { compute(); return; }
+      finish(res);
+    }, e => { busy = false; $('labInfo').textContent = 'lab error: ' + e.message; });
+  }
+  function finish(res) {
+    const g = res.g, nodes = res.nodes, count = res.count, n = res.n, err = res.err;
     const re = new Float32Array(G * G), im = new Float32Array(G * G), z = new Float32Array(G * G), derr = new Float32Array(G * G);
     for (let i = 0; i < G * G; i++) {
       re[i] = g[3 * i]; im[i] = g[3 * i + 1];
@@ -55,7 +77,7 @@
     if (opt.z === 'abs') { const v = Float32Array.from(z).sort(), top = Math.max(1e-9, Math.min(v[v.length - 1], 1.4 * v[Math.floor(0.99 * v.length)])); for (let i = 0; i < G * G; i++) z[i] = Math.min(1, z[i] / top); range = [0, top]; }
     else if (opt.z === 'arg') { for (let i = 0; i < G * G; i++) z[i] = Math.atan2(im[i], re[i]) / TAU + 0.5; range = [-Math.PI, Math.PI]; }
     else { for (let i = 0; i < G * G; i++) z[i] = Math.min(1, Math.max(0, (Math.log10(derr[i] + 1e-16) + 16) / 16)); range = [-16, 0]; }
-    data = { re, im, z, range, nodes, count, n, emax: Math.max(err, M._lab_grid_error()), ms: performance.now() - t0 };
+    data = { re, im, z, range, nodes, count, n, emax: Math.max(err, res.gridErr), ms: res.ms };
     hover = null;
     upload(); draw(); info();
   }
@@ -177,11 +199,17 @@
   // the values of the pointed (or pinned) point, evaluated directly, not from the interpolant
   function tip() {
     const p = hover || pin, box = $('labTip');
-    box.hidden = !p; if (!p) return;
-    M._lab_config(opt.kind, par.r, par.ar, par.ai);
-    const q = M._lab_exact(p.s, p.t) >> 3, re = M.HEAPF64[q], im = M.HEAPF64[q + 1], ab = Math.hypot(re, im), arg = Math.atan2(im, re);
-    const f = v => (Math.abs(v) !== 0 && (Math.abs(v) < 1e-4 || Math.abs(v) >= 1e6) ? v.toExponential(6) : v.toFixed(8));
-    box.textContent = 'f = ' + NAMES[opt.kind] + '\nσ      ' + f(p.s) + '\nt      ' + f(p.t) + '\nRe f   ' + f(re) + '\nIm f   ' + f(im) + '\n|f|    ' + f(ab) + '\narg f  ' + f(arg) + ' rad = ' + (arg * 180 / Math.PI).toFixed(3) + '°';
+    box.hidden = !p; if (!p || !ready || tipBusy) return;
+    tipBusy = true;
+    call({ cmd: 'exact', kind: opt.kind, r: par.r, ar: par.ar, ai: par.ai, s: p.s, t: p.t }).then(res => {
+      tipBusy = false;
+      const cur = hover || pin;
+      if (!cur) return;
+      if (cur.s !== p.s || cur.t !== p.t) { tip(); return; }
+      const re = res.re, im = res.im, ab = Math.hypot(re, im), arg = Math.atan2(im, re);
+      const f = v => (Math.abs(v) !== 0 && (Math.abs(v) < 1e-4 || Math.abs(v) >= 1e6) ? v.toExponential(6) : v.toFixed(8));
+      box.textContent = 'f = ' + NAMES[opt.kind] + '\nσ      ' + f(p.s) + '\nt      ' + f(p.t) + '\nRe f   ' + f(re) + '\nIm f   ' + f(im) + '\n|f|    ' + f(ab) + '\narg f  ' + f(arg) + ' rad = ' + (arg * 180 / Math.PI).toFixed(3) + '°';
+    }, () => { tipBusy = false; });
   }
   function pick(e) {
     if (!data) return null;
@@ -254,7 +282,7 @@
   function look(kind, r, ar, ai, sigma, t) {
     opt.kind = kind; $('labKind').value = String(kind); par.r = Math.min(0.98, r); par.ar = ar; par.ai = ai;
     win = [sigma - 1.5, sigma + 1.5, t - 8, t + 8]; pin = { s: sigma, t };
-    if (M) later();
+    if (ready) later();
   }
   window.zetaLab = { look, state: () => ({ win, opt, n: data && data.n, emax: data && data.emax, count: data && data.count, ms: data && data.ms, pin }), setWin, mode };
 })();
