@@ -1,4 +1,4 @@
-const LICH_SIMPLE = ['playing', 'kickOn', 'hatsOn', 'padOn', 'polyOn', 'bassOn', 'attack', 'release', 'gain', 'kickVol', 'padVol', 'polyVol', 'bassVol', 'hatsVol', 'echoAmt', 'cutoff', 'reso', 'hatTone', 'kSub', 'kPunch', 'kDecay', 'kDrive', 'kAttack', 'kHarm', 'matrixAmt', 'bpm', 'stepPos', 'lastStep', 'padStep', 'padMode', 'padGateOn', 'padKbHeld', 'padVoices', 'egAmt', 'egDec', 'padRel', 'bassDecK', 'phone'];
+const LICH_SIMPLE = ['playing', 'kickOn', 'hatsOn', 'padOn', 'polyOn', 'bassOn', 'attack', 'release', 'gain', 'kickVol', 'padVol', 'polyVol', 'bassVol', 'hatsVol', 'echoAmt', 'cutoff', 'reso', 'hatTone', 'kSub', 'kPunch', 'kDecay', 'kDrive', 'kAttack', 'kHarm', 'matrixAmt', 'bpm', 'stepPos', 'lastStep', 'padStep', 'padMode', 'padGateOn', 'padKbHeld', 'padVoices', 'egAmt', 'egDec', 'padRel', 'bassDecK', 'phone', 'snareVol'];
 function mkSt() { return { c: 0, p: 0, f: 1.0, gs: 1.0, gt: 1.0, midi: 0, freq: 0.0, phase: 0.0, env: 0.0, gate: false, auto: false, eg: 0.0, acc: 0, slideTo: 0.0 }; }
 class LichProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -177,6 +177,7 @@ class LichProcessor extends AudioWorkletProcessor {
         this.polyOn = m.polyOn; this.polyMode = m.polyMode || 0; this.polyOct = m.polyOct || 2;
         if (m.polyPat !== undefined) this.polyPat = m.polyPat;
         this.polyDiv = (m.polyDiv !== undefined ? m.polyDiv : 2); this.polyDec = m.polyDec || 0.99965; this.eng._eng_poly_dec(this.polyDec); this.polyVol = m.polyVol;
+        if (m.snareVol !== undefined) this.snareVol = m.snareVol; if (m.bassPat !== undefined) this.bassPat = m.bassPat | 0; if (m.bassMetric !== undefined) this.bassMetric = m.bassMetric | 0;
         this.echoAmt = m.echoAmt; if (m.cutoff !== undefined) this.cutoff = m.cutoff; if (m.reso !== undefined) this.reso = m.reso;
         if (m.echoes) m.echoes.forEach((e, i) => this.eng._eng_echo(i, Math.min(this.eng._eng_echo_max(), Math.max(1, e[0] * sampleRate / 1000)), Math.min(0.9, Math.max(0, e[1])), 1 - Math.exp(-2 * Math.PI * Math.max(20, e[2]) / sampleRate))); if (m.padMode !== undefined) this.padMode = m.padMode | 0; if (m.bassOn !== undefined) this.bassOn = !!m.bassOn; if (m.bassVol !== undefined) this.bassVol = m.bassVol; if (m.padGate !== undefined) { this.padGateOn = !!m.padGate; if (!this.padGateOn) this.eng._eng_pad_gate_target(1.0); } if (m.vcf) { this.vcf = m.vcf; m.vcf.forEach((v, i) => this.eng._eng_vcf(i, v[0], v[1], v[2])); } if (m.egAmt !== undefined) this.egAmt = m.egAmt; if (m.egDec !== undefined) this.egDec = m.egDec; if (m.kbTargets !== undefined) this.kbTargets = m.kbTargets | 0;
       } else if (m.type === 'phone') {
@@ -199,7 +200,7 @@ class LichProcessor extends AudioWorkletProcessor {
         if (m.hatGroove !== undefined) this.hatGroove = m.hatGroove;
         this.arpOn = m.arpOn; this.arpMode = m.arpMode || 0; this.arpOct = m.arpOct || 2;
         if (m.arpDiv !== undefined) this.arpDiv = m.arpDiv;
-        this.loopOn = m.loopOn; this.loopPat = m.loopPat || 0; this.bpm = m.bpm;
+        this.loopOn = m.loopOn; this.loopPat = m.loopPat || 0; this.bpm = m.bpm; this.snareOn = !!m.snareOn;
       }
       if (this.songOn && this.playing && m.type !== 'song') this.songApply(this.songBar);
       this.pushParams();
@@ -295,7 +296,7 @@ class LichProcessor extends AudioWorkletProcessor {
     if (t & 4) { this.polyFreq = freq; this.eng._eng_poly_hit(this.slotFor(slot, auto, 5, 3), freq, g, 1); }
     if (t & 8) this.eng._eng_kick_hit(this.slotFor(slot, auto, 0, 0), Math.min(170.0, Math.max(32.0, freq * 0.25)), 1);
     if (t & 16) this.eng._eng_bass_note(this.slotFor(slot, auto, 2, this.bassSlot), freq, g);
-    if (t & 32) this.eng._eng_hat_hit(0.95 * g, Math.max(0.010, this.hatClosedDec), this.slotFor(slot, auto, 1, 61), 1);
+    if (t & 32) { if (Math.round(midi) === 38) this.eng._eng_snare_hit(g); else this.eng._eng_hat_hit(0.95 * g, Math.max(0.010, this.hatClosedDec), this.slotFor(slot, auto, 1, 61), 1); }
   }
   // ---- session clips ----
   // the instrument of a track; KEYS keeps the choice made on the keyboard
@@ -397,7 +398,11 @@ class LichProcessor extends AudioWorkletProcessor {
   onClockStep(step) {
     if (step === 0) this.barCount++;
     this.padStep++;
-    if (this.bassOn && (step === 3 || step === 11 || step === 14)) this.eng._eng_bass_hit(0, this.layerSlot(2, this.bassSlot), 440.0 * Math.pow(2.0, (this.tonicMidi(43) - 69.0) / 12.0), step === 3 ? 0.58 : 1.0, 0);
+    if (this.bassOn && this.bassPat > 0) {
+      // a melody of the bass from the table of the bass: 16 notes over a cycle of the chosen metric (a cycle shorter than 16 steps against the bar is a polyrhythm)
+      const cyc = [32, 16, 12, 10, 14, 11, 13, 3, 5, 7, 64, 8][this.bassMetric % 12] || 16, pat = this.lerchPattern(4, this.bassPat % 65, 31), pos = this.padStep % cyc % 16, nb = pat[pos];
+      if (nb !== null) this.eng._eng_bass_hit(0, this.layerSlot(2, this.bassSlot), 440.0 * Math.pow(2.0, (nb - 69) / 12.0), pat.acc[pos] ? 1.0 : 0.58, 0);
+    } else if (this.bassOn && (step === 3 || step === 11 || step === 14)) this.eng._eng_bass_hit(0, this.layerSlot(2, this.bassSlot), 440.0 * Math.pow(2.0, (this.tonicMidi(43) - 69.0) / 12.0), step === 3 ? 0.58 : 1.0, 0);
     if (!(this.padGateOn && this.padMode === 0)) this.eng._eng_pad_gate_target(1.0);
     else if (this.padGatePattern()[step & 15] && !(this.kickOn && this.playing && step % 4 === 0)) this.eng._eng_pad_gate_target(1.0);
 
@@ -480,7 +485,7 @@ class LichProcessor extends AudioWorkletProcessor {
     E._eng_init(sampleRate);
     this.pid = {};
     for (let i = 0, n = E._eng_param_count(); i < n; i++) { let p = E._eng_param_name(i), s = ''; const b = new Uint8Array(this.mem.buffer); while (b[p]) s += String.fromCharCode(b[p++]); this.pid[s] = i; }
-    this.settled = false; this.padSwellV = 1.0; this.phone = 0;
+    this.settled = false; this.padSwellV = 1.0; this.phone = 0; this.bassPat = 0; this.bassMetric = 1; this.snareOn = false; this.snareVol = 0.5;
   }
   heapF32() { return new Float32Array(this.mem.buffer); }
   heapF64() { return new Float64Array(this.mem.buffer); }
@@ -522,6 +527,7 @@ class LichProcessor extends AudioWorkletProcessor {
     this.songStep(curStep);
     this.clipStep(this.stepPos | 0);
     if (this.kickOn && (curStep % 4 === 0)) this.eng._eng_kick_hit(this.layerSlot(0, 0), 0, -1);
+    if (this.snareOn && (curStep === 4 || curStep === 12)) this.eng._eng_snare_hit(1.0);
     if (this.hatsOn) {
       const g = this.hatGroove & 3, isOpen = (curStep % 4 === 2);
       let trig = false, vel = 0.0;

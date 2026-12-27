@@ -216,4 +216,27 @@ for (const [bit, name] of [[1, 'lead'], [2, 'pad'], [4, 'poly'], [8, 'kick']]) {
   }
   check(rrMin > 1.5, `acid drone: brightness with the sweep open / closed, the weakest of the 12 tonics (note ${rrAt}) = ${rrMin.toFixed(2)}`);
 }
+{
+  // the snare joins the hats on the steps 4 and 12; the bass can play a melody of the table over a cycle of its own metric
+  const run = (layers, seq) => {
+    const q = new P(WASM), hits = { snare: [], bass: [] }, f1 = q.eng._eng_snare_hit, f2 = q.eng._eng_bass_hit;
+    for (let s = 0; s < 4; s++) q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: s }, tables[s]) });
+    q.port.onmessage({ data: Object.assign({ type: 'slotTable', slot: 4 }, tables[2]) });
+    q.eng._eng_snare_hit = v => { hits.snare.push(q.lastStep); return f1(v); };
+    q.eng._eng_bass_hit = (...a) => { hits.bass.push({ step: q.padStep, f: a[2] }); return f2(...a); };
+    q.port.onmessage({ data: Object.assign({ type: 'layers', padOn: false, polyOn: false, echoAmt: 0, cutoff: 9000, reso: 0.15, bassOn: false, kbTargets: 1 }, layers) });
+    q.port.onmessage({ data: Object.assign({ type: 'seq', playing: true, kickOn: false, hatsOn: false, bpm: 128, loopOn: false }, seq) });
+    let out = [];
+    for (let b = 0; b < Math.floor(SR * 8 / 128); b++) { const L = new Float32Array(128), R = new Float32Array(128); q.process([], [[L, R]]); out.push(...L); }
+    return { hits, out };
+  };
+  const pk = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; };
+  const sn = run({}, { snareOn: true }), none = run({}, { snareOn: false });
+  check([...new Set(sn.hits.snare)].sort((x, y) => x - y).join(',') === '4,12' && pk(sn.out) > 0.05 && pk(none.out) === 0, `snare: hits on the steps 4 and 12 only (${[...new Set(sn.hits.snare)].join(',')}), peak ${pk(sn.out).toFixed(2)}, silent when off`);
+  const off = run({ bassOn: true }, {}), m12 = run({ bassOn: true, bassPat: 5, bassMetric: 2 }, {}), m16 = run({ bassOn: true, bassPat: 5, bassMetric: 1 }, {});
+  const steps = off.hits.bass.map(x => (x.step - 1) % 16);
+  check([...new Set(steps)].sort((a, b) => a - b).join(',') === '3,11,14', `bass without a melody: the offbeat on the steps ${[...new Set(steps)].join(',')} (3,11,14)`);
+  const rep = m12.hits.bass.filter(h => m12.hits.bass.some(g => g.step === h.step + 12 && Math.abs(g.f - h.f) < 1e-6)).length, tot = m12.hits.bass.filter(h => h.step + 12 <= Math.max(...m12.hits.bass.map(x => x.step))).length;
+  check(m16.hits.bass.length > 20 && rep === tot && tot > 20, `bass melody 5 with a metric of 12 steps: ${m16.hits.bass.length} notes at 16, and each note comes back 12 steps later (${rep} of ${tot})`);
+}
 process.exit(failures ? 1 : 0);
