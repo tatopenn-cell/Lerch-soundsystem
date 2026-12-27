@@ -668,7 +668,7 @@ function showTarget() {
   if (Module._compute_slot) showScope(computeSnd(targetSlot, e.params));
 }
 function setTargetSlot(s) {
-  targetSlot = s; window.lastInstr = TTRACK[s];
+  targetSlot = s; window.lastInstr = TTRACK[s]; if (window.sessionInstr) window.sessionInstr(TTRACK[s]);
   // the keys play the instrument chosen in the oscillator; the buttons under the keyboard can still change it
   kbT = [8, 2, 1, 4, 16, 32][s]; showKbT(); if (node) sendParamsToWorklet();
   [0, 1, 2, 3, 4, 5].forEach(id => { const b = document.getElementById('tgt' + id); if (b) b.classList.toggle('on', id === s); });
@@ -678,7 +678,7 @@ window.refreshTarget = showTarget;
 // the instrument in use (a track of the session): the last one clicked or selected; its parameters are those of its clip when it has its own
 window.lastInstr = 3;
 window.instrParams = t => { const k = t === 6 ? 2 : TTRACK.indexOf(t), c = window.focusClip ? window.focusClip(t) : null; return { p: c && c.clip.snd ? c.clip.snd : SND[k], clip: c ? c.s + 1 : 0 }; };
-[['kickBtn', 0], ['hatsBtn', 1], ['bassBtn', 2], ['loopBtn', 3], ['padBtn', 4], ['polyBtn', 5]].forEach(([id, t]) => document.getElementById(id).addEventListener('click', () => { window.lastInstr = t; }));
+[['kickBtn', 0], ['hatsBtn', 1], ['bassBtn', 2], ['loopBtn', 3], ['padBtn', 4], ['polyBtn', 5]].forEach(([id, t]) => document.getElementById(id).addEventListener('click', () => { window.lastInstr = t; if (window.sessionInstr) window.sessionInstr(t); }));
 let choirKey = '';
 function runWasmLead() {
   if (!Module._compute_slot) return;
@@ -950,7 +950,7 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
     <span style="margin-left:8px">CLIP</span><button id="sxLen1" class="on">1 BAR</button><button id="sxLen2">2</button><button id="sxLen4">4</button><button id="sxLen8">8</button>
     <button id="sxAuto">AUTO PATTERN</button><button id="sxClear">CLEAR NOTES</button><button id="sxDel">DELETE CLIP</button><button id="spScale">SCALE: CHROMATIC</button>
   </div>
-  <div class="sx-bar"><span>LOOPS</span><select id="sxLoopSet"></select><span>KEY</span><select id="sxLoopKey" title="tonalità dei loop (la stessa per tutti i set, così si possono mixare)"><option value="0">A</option><option value="1">A#</option><option value="2">B</option><option value="3">C</option><option value="4">C#</option><option value="5">D</option><option value="6">D#</option><option value="7">E</option><option value="8">F</option><option value="9">F#</option><option value="10">G</option><option value="11">G#</option></select><button id="sxLoopLoad" title="riempie le scene 1-3 delle tracce con i loop del set; il tempo non cambia">LOAD IN SCENES 1-3</button><span>MIX</span><select id="sxLoopPick" title="un loop di qualunque set per il clip selezionato (la traccia è quella del clip)"><option value="">pick a loop for the selected clip…</option></select><span id="sxLoopInfo" style="margin-left:8px"></span></div>
+  <div class="sx-bar"><span>LOOPS</span><select id="sxLoopSet"></select><span>KEY</span><select id="sxLoopKey" title="tonalità dei loop (la stessa per tutti i set, così si possono mixare)"><option value="0">A</option><option value="1">A#</option><option value="2">B</option><option value="3">C</option><option value="4">C#</option><option value="5">D</option><option value="6">D#</option><option value="7">E</option><option value="8">F</option><option value="9">F#</option><option value="10">G</option><option value="11">G#</option></select><button id="sxLoopLoad" title="riempie le scene 1-3 delle tracce con i loop del set; il tempo non cambia">LOAD IN SCENES 1-3</button><span>MIX</span><span id="sxLoopFor" style="color:#ffb000"></span><select id="sxLoopPick" title="un loop di qualunque set per il clip selezionato (la traccia è quella del clip)"><option value="">pick a loop for the selected clip…</option></select><span id="sxLoopInfo" style="margin-left:8px"></span></div>
   <div class="sx-bar"><span>SET</span><button data-set="sub">SUB</button><button data-set="pad">PAD</button><button data-set="saw">303 SAW</button><button data-set="squelch">SQUELCH</button><button data-set="rubber">RUBBER</button><button data-set="scream">SCREAM</button><span id="sxSetName" style="margin-left:8px"></span></div>
   <div class="sx-bar sx-status" id="sxStatus"></div>
   <div class="sx-grid" id="sxGrid"></div>
@@ -1093,7 +1093,7 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
 
   function build() {
     grid.textContent = '';
-    const head = txt => { const h = document.createElement('div'); h.className = 'sx-head'; h.textContent = txt; grid.appendChild(h); };
+    const head = (txt, t) => { const h = document.createElement('div'); h.className = 'sx-head'; h.textContent = txt; if (typeof t === 'number') { h.style.cursor = 'pointer'; h.title = 'choose ' + txt + ': the loops of the MIX menu are its own'; h.onclick = () => window.sessionInstr(t); } grid.appendChild(h); };
     TR.forEach(head); head('SCENE');
     for (let s = 0; s < NS; s++) {
       for (let t = 0; t < 7; t++) {
@@ -1124,10 +1124,13 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
   const loopKey = () => 45 + (+$('sxLoopKey').value || 0);
   // the loops of every set that exist for the track of the selected clip; chosen one by one they are mixed: a kick of one set, a bass of another
   function fillPick() {
-    const m = $('sxLoopPick'); m.innerHTML = '<option value="">pick a loop for the selected clip…</option>';
+    const m = $('sxLoopPick'), name = TR[sel.t]; $('sxLoopFor').textContent = name;
+    m.innerHTML = '<option value="">' + name + (sel.t > 5 ? ' has no loops' : ' loops: pick one…') + '</option>';
     if (sel.t > 5) return;
-    for (const n of Object.keys(window.LOOPSETS || {})) window.LOOPSETS[n].scenes.forEach((sc, i) => { if (window.loopClip(n, i, sel.t)) { const o = document.createElement('option'); o.value = n + '|' + i; o.textContent = n + ' · ' + sc.name; m.appendChild(o); } });
+    for (const n of Object.keys(window.LOOPSETS || {})) window.LOOPSETS[n].scenes.forEach((sc, i) => { if (window.loopClip(n, i, sel.t)) { const o = document.createElement('option'); o.value = n + '|' + i; o.textContent = name + ' · ' + n + ' · ' + sc.name; m.appendChild(o); } });
   }
+  // the instrument chosen (a header of the grid, its button, or the target of the oscillator): the MIX menu lists only its loops, and they go to its clip of the selected scene
+  window.sessionInstr = t => { if (!(t >= 0 && t <= 6) || t === sel.t) return; sel = { t, s: sel.s }; base = null; fillPick(); paintAll(); };
   $('sxLoopPick').onchange = () => {
     const v = $('sxLoopPick').value; if (!v || sel.t > 5) return;
     const [n, i] = v.split('|'); clips[sel.t][sel.s] = window.loopClip(n, +i, sel.t, loopKey()); sendClip(sel.t, sel.s); save(); paintAll();
