@@ -1,4 +1,4 @@
-// The hypergeometric effects of the oscillator (1F2 and 2F1) and the MUSIC 3D panel of the lab.
+// The hypergeometric effect of the oscillator (2F1, Ariadne) and the MUSIC 3D panel of the lab. The 1F2 of Boost was taken out: it only scaled every harmonic above K by one number.
 //
 // Effect: harmonic k of the table of an instrument is multiplied by w_k = 1F2(alpha; beta1, beta2; -x_k^2 / 4), x_k = X min(1, k / K),
 // computed by boost::math::hypergeometric_pFq (zeta_lab.wasm). X = 0 is off. x_k stays below X <= 10, where the series is accurate in double.
@@ -7,7 +7,7 @@
 (function () {
   const $ = id => document.getElementById(id), NK = 512, TAU = 2 * Math.PI;
   const KEYS = ['fxX', 'fxA', 'fxB1', 'fxB2', 'fxK', 'fxGa', 'fxGb', 'fxGc'], HOME = [0, 1, 1.5, 2, 4, 6, 1, 1];
-  const TYPE = [0, 0, 0, 0, 0, 0]; // 0: 1F2, 1: 2F1
+  const TYPE = [1, 1, 1, 1, 1, 1]; // 1: 2F1 (0, the 1F2 of Boost, is not offered any more)
   const FX = Array.from({ length: 6 }, () => HOME.slice());
   const ECHO = Array.from({ length: 6 }, () => [375, 0, 20]);
   window.instrEcho = ECHO;

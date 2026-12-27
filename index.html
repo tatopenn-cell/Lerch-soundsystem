@@ -214,9 +214,10 @@ if ('serviceWorker' in navigator) {
       <button class="hw" style="padding:2px 6px;font-size:0.62rem" onclick="acidPreset('scream')">SCREAM</button>
       <span style="width:10px"></span>
       <button id="phiBtn" class="hw" style="padding:2px 6px;font-size:0.62rem" title="il sustain segue i termini di Φ dello strumento" onclick="togglePhiSustain()">SUSTAIN Φ</button>
+      <button id="phoneBtn" class="hw" style="padding:2px 6px;font-size:0.62rem" title="altoparlante piccolo (telefono): la cassa ha più armoniche e il click, i piatti scendono di 5 dB" onclick="togglePhone()">PHONE</button>
     </div>
     <div class="knobs-grid" id="knobs-lerch"></div>
-    <div class="mod-hdr" style="margin-top:6px"><span>EFFETTO · <button class="hw" style="padding:2px 6px;font-size:0.62rem" data-fx="0" onclick="fxType(0)">1F2 Boost</button> <button class="hw" style="padding:2px 6px;font-size:0.62rem" data-fx="1" onclick="fxType(1)">2F1 Ariadne</button></span><span id="fxInfo" style="font-size:0.56rem;text-transform:none"></span></div>
+    <div class="mod-hdr" style="margin-top:6px"><span>EFFETTO · 2F1 Ariadne</span><span id="fxInfo" style="font-size:0.56rem;text-transform:none"></span></div>
     <div class="knobs-grid" id="knobs-fx"></div>
   </div>
 
@@ -630,6 +631,8 @@ function updateEnvelope() {
   });
 }
 let phiOn = false;
+let phoneOn = false;
+function togglePhone() { phoneOn = !phoneOn; document.getElementById('phoneBtn').classList.toggle('on', phoneOn); if (node) node.port.postMessage({ type: 'phone', on: phoneOn }); }
 function togglePhiSustain() { phiOn = !phiOn; document.getElementById('phiBtn').classList.toggle('on', phiOn); sendEnvelopes(); }
 // [|z|, sigma, tau, Re a, Im a] of every instrument, the ones of its clip when the clip has its own sound
 function phiParams() {
@@ -817,8 +820,9 @@ document.getElementById('startBtn').onclick = async () => {
   if (!ctx) {
     ctx = new AudioContext({ sampleRate: 48000 });
     await ctx.audioWorklet.addModule('lich_worklet.js?v=315');
-    const wasm = await (await fetch('lich_dsp.wasm?v=1')).arrayBuffer();
+    const wasm = await (await fetch('lich_dsp.wasm?v=2')).arrayBuffer();
     node = new AudioWorkletNode(ctx, 'lich-processor', { outputChannelCount: [2], processorOptions: { wasm } });
+    if (phoneOn) node.port.postMessage({ type: 'phone', on: true });
     node.connect(ctx.destination);
     node.port.onmessage = e => { if (window.songMsg) songMsg(e.data); if (e.data.type === 'step' && playing) for (let i = 0; i < 16; i++) document.getElementById('led' + i).classList.toggle('on', i === e.data.step); };
     for (let k = 0; k < 6; k++) pushSound(k, SND[k], TDEST[k]);
