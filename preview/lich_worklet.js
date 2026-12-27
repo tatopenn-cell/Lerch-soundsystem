@@ -593,4 +593,7 @@ class LichProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
+// the values that the engine smooths (cutoff, volumes, ...) can be set from here too, as the tests do: p.smCutoff = x
+['smKickVol', 'smPadVol', 'smPolyVol', 'smBassVol', 'smGain', 'smEcho', 'smCutoff', 'smReso', 'smHatsVol', 'smHatTone', 'smKSub', 'smKPunch', 'smKDecay', 'smKDrive', 'smKAttack', 'smMatrixAmt']
+  .forEach((n, i) => Object.defineProperty(LichProcessor.prototype, n, { set(v) { this.eng._eng_sm_set(i, v); }, configurable: true }));
 registerProcessor('lich-processor', LichProcessor);
