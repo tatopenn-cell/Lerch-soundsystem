@@ -1,4 +1,4 @@
-const LICH_SIMPLE = ['playing', 'kickOn', 'hatsOn', 'padOn', 'polyOn', 'bassOn', 'attack', 'release', 'gain', 'kickVol', 'padVol', 'polyVol', 'bassVol', 'hatsVol', 'echoAmt', 'cutoff', 'reso', 'hatTone', 'kSub', 'kPunch', 'kDecay', 'kDrive', 'kAttack', 'kHarm', 'matrixAmt', 'bpm', 'stepPos', 'lastStep', 'padStep', 'padMode', 'padGateOn', 'padKbHeld', 'padVoices', 'egAmt', 'egDec', 'padRel', 'bassDecK'];
+const LICH_SIMPLE = ['playing', 'kickOn', 'hatsOn', 'padOn', 'polyOn', 'bassOn', 'attack', 'release', 'gain', 'kickVol', 'padVol', 'polyVol', 'bassVol', 'hatsVol', 'echoAmt', 'cutoff', 'reso', 'hatTone', 'kSub', 'kPunch', 'kDecay', 'kDrive', 'kAttack', 'kHarm', 'matrixAmt', 'bpm', 'stepPos', 'lastStep', 'padStep', 'padMode', 'padGateOn', 'padKbHeld', 'padVoices', 'egAmt', 'egDec', 'padRel', 'bassDecK', 'phone'];
 function mkSt() { return { c: 0, p: 0, f: 1.0, gs: 1.0, gt: 1.0, midi: 0, freq: 0.0, phase: 0.0, env: 0.0, gate: false, auto: false, eg: 0.0, acc: 0, slideTo: 0.0 }; }
 class LichProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -179,6 +179,8 @@ class LichProcessor extends AudioWorkletProcessor {
         this.polyDiv = (m.polyDiv !== undefined ? m.polyDiv : 2); this.polyDec = m.polyDec || 0.99965; this.eng._eng_poly_dec(this.polyDec); this.polyVol = m.polyVol;
         this.echoAmt = m.echoAmt; if (m.cutoff !== undefined) this.cutoff = m.cutoff; if (m.reso !== undefined) this.reso = m.reso;
         if (m.echoes) m.echoes.forEach((e, i) => this.eng._eng_echo(i, Math.min(this.eng._eng_echo_max(), Math.max(1, e[0] * sampleRate / 1000)), Math.min(0.9, Math.max(0, e[1])), 1 - Math.exp(-2 * Math.PI * Math.max(20, e[2]) / sampleRate))); if (m.padMode !== undefined) this.padMode = m.padMode | 0; if (m.bassOn !== undefined) this.bassOn = !!m.bassOn; if (m.bassVol !== undefined) this.bassVol = m.bassVol; if (m.padGate !== undefined) { this.padGateOn = !!m.padGate; if (!this.padGateOn) this.eng._eng_pad_gate_target(1.0); } if (m.vcf) { this.vcf = m.vcf; m.vcf.forEach((v, i) => this.eng._eng_vcf(i, v[0], v[1], v[2])); } if (m.egAmt !== undefined) this.egAmt = m.egAmt; if (m.egDec !== undefined) this.egDec = m.egDec; if (m.kbTargets !== undefined) this.kbTargets = m.kbTargets | 0;
+      } else if (m.type === 'phone') {
+        this.phone = m.on ? 1 : 0;
       } else if (m.type === 'seq') {
         if (m.playing && !this.playing) { this.stepPos = 0.0; this.lastStep = -1; this.cStart.fill(0); }
         this.playing = m.playing;
@@ -478,7 +480,7 @@ class LichProcessor extends AudioWorkletProcessor {
     E._eng_init(sampleRate);
     this.pid = {};
     for (let i = 0, n = E._eng_param_count(); i < n; i++) { let p = E._eng_param_name(i), s = ''; const b = new Uint8Array(this.mem.buffer); while (b[p]) s += String.fromCharCode(b[p++]); this.pid[s] = i; }
-    this.settled = false; this.padSwellV = 1.0;
+    this.settled = false; this.padSwellV = 1.0; this.phone = 0;
   }
   heapF32() { return new Float32Array(this.mem.buffer); }
   heapF64() { return new Float64Array(this.mem.buffer); }
