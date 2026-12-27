@@ -3,7 +3,10 @@ __⚡ Lerch-SOUNDSYSTEM__
 
 
 
-https://github.com/user-attachments/assets/5a8eaf58-a576-43b0-8507-be12b7f08bf3
+
+
+https://github.com/user-attachments/assets/5835aa9b-beee-4e83-b0bc-4e7df8a1a7fe
+
 
 
 
