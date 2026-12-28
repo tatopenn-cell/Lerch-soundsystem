@@ -25,9 +25,6 @@ jobs:
       - name: Build the engine
         run: |
           mkdir -p preview
-          em++ -O3 -std=c++17 src/lich_wasm.cpp -I src -s WASM=1 \
-            -s EXPORTED_RUNTIME_METHODS='["HEAPF32"]' -s ALLOW_MEMORY_GROWTH=1 -o preview/lich_engine.js
-          em++ -O3 -std=c++17 src/lich_dsp.cpp -o preview/lich_dsp.wasm -s STANDALONE_WASM=1 --no-entry -s INITIAL_MEMORY=48MB -s ALLOW_MEMORY_GROWTH=1
           emcc -O3 -std=c99 -c src/hyp2f1_ariadne.c -o hyp2f1_ariadne.o
           em++ -O3 -std=c++17 src/zeta_lab.cpp hyp2f1_ariadne.o -I src -I boost_math/include -DBOOST_MATH_STANDALONE -fexceptions -s WASM=1 -s MODULARIZE=1 -s EXPORT_NAME=ZetaLab \
             -s EXPORTED_RUNTIME_METHODS='["HEAPF32","HEAPF64"]' -s ALLOW_MEMORY_GROWTH=1 -o preview/zeta_lab.js

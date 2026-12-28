@@ -1,8 +1,6 @@
 name: Build VST3
+# the table engine that the plug-in includes (src/lerch_table_fast.hpp) is no longer public: this workflow is run by hand, from a checkout that has it
 on:
-  push:
-    branches: [ main ]
-    paths: [ 'vst3/**', 'src/**' ]
   workflow_dispatch:
 
 permissions:

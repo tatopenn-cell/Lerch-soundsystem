@@ -12,20 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build the std-only test of the engine and of the table of the plug-in
-        run: g++ -std=c++17 -O2 -Wall -Wextra -I src -I vst3/src tests/engine_test.cpp -o engine_test
-      - name: Run it
-        run: ./engine_test
-      - name: Dump the tables of the WASM source (native build, the shim of emscripten.h)
-        run: |
-          g++ -std=c++17 -O2 -I tests -I src tests/dump_tables.cpp -o dump_tables
-          ./dump_tables
-      - uses: mymindstorm/setup-emsdk@v14
-        with:
-          version: latest
-      - name: Build the DSP of the worklet (WebAssembly)
-        run: em++ -O2 -std=c++17 src/lich_dsp.cpp -o lich_dsp.wasm -s STANDALONE_WASM=1 --no-entry -s INITIAL_MEMORY=48MB -s ALLOW_MEMORY_GROWTH=1
       - name: Render notes through the worklet (cutoff = truncation of the series, no aliasing)
-        run: LICH_DSP_WASM=lich_dsp.wasm node tests/worklet_render_test.js tables.bin
+        run: LICH_DSP_WASM=preview/lich_dsp.wasm node tests/worklet_render_test.js tests/tables.bin
       - name: The whole worklet against the one before the port (sequencer running, same messages, same audio)
-        run: node tests/worklet_wasm_test.js lich_dsp.wasm
+        run: node tests/worklet_wasm_test.js preview/lich_dsp.wasm

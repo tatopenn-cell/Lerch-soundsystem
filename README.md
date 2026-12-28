@@ -98,12 +98,7 @@ No listening test, no native timing, no measurement with parameters in motion.
 * **$8 \times 6$ Modulation Matrix:** Routes 4 Classic Modulators (LFO 1 Sine, LFO 2 Sync, 909 Kick Env, 16-Step Seq) and 4 Live Analytic Projections ($\text{Re}\,\Phi(z,s,a)$, $\text{Im}\,\Phi(z,s,a)$, $\|\Phi\|$ Modulus, $\arg\Phi$ Phase) to Pitch, Pan L/R, Pad Vol, Polylog Vol, Echo Dub, and 909 Kick (`CLEAR MATRIX` reset included).
 * **Live Monitor & Performance Controls:** Real-time analytic engine formula readout & dual-channel waveform oscilloscope, individual engine mute toggles, global transport (`POWER ON`, `PLAY / STOP`), and full desktop mouse + mobile touch support for all rotary knobs and the playable keyboard (`C4`–`C5`).
 
-## 🛠️ Build WebAssembly from C++17
+## 🛠️ The engines
 
-```bash
-em++ -O3 -std=c++17 src/lich_wasm.cpp -I src -s WASM=1 \
-  -s EXPORTED_RUNTIME_METHODS='["HEAPF32"]' -s ALLOW_MEMORY_GROWTH=1 -o lich_engine.js
-```
-
-The engine needs only the C++17 standard library and Emscripten (no Boost). The ZETA 3D LAB (`src/zeta_lab.cpp`) also needs the headers of Boost.Math for the Padua interpolant. The workflow `.github/workflows/build_wasm.yml` builds the same into `preview/` (open `/preview/` on the site to listen to a new engine before it replaces the root files). The std-only test of the engine is `tests/engine_test.cpp` (workflow `engine_test.yml`): `g++ -std=c++17 -O2 -I src -I vst3/src tests/engine_test.cpp -o engine_test && ./engine_test`.
+The audio engine and the table engine run in the page as compiled WebAssembly: `lich_dsp.wasm` (the per-sample synthesis), `lich_engine.wasm` and `lich_engine.js` (the tables). Their C++17 source is not public. The ZETA 3D LAB is built from `src/zeta_lab.cpp` (it needs the headers of Boost.Math for the Padua interpolant) by `.github/workflows/build_wasm.yml` into `preview/`; open `/preview/` on the site to listen to a new version before it replaces the root files. The tests of the worklet (`tests/worklet_render_test.js`, `tests/worklet_wasm_test.js`, workflow `engine_test.yml`) run on the compiled `preview/lich_dsp.wasm` and on the tables of `tests/tables.bin`.
 

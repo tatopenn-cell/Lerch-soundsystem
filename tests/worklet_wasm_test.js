@@ -1,8 +1,8 @@
 // The whole worklet, before and after the port: tests/reference/lich_worklet_js.js (the DSP in JavaScript) against preview_src/lich_worklet.js (sequencer and messages
-// in JavaScript, the DSP in src/lich_dsp.cpp compiled to WebAssembly). The same script of messages goes to both, with the sequencer running (kick, hats, arpeggio,
+// in JavaScript, the DSP in lich_dsp.wasm, compiled from C++). The same script of messages goes to both, with the sequencer running (kick, hats, arpeggio,
 // acid pattern, pad, polylog, bass, song, clips, keys); the audio and the messages posted to the page are compared block by block.
 // The tables are sent before the first block: the engine builds a table over a few blocks, so a table that arrives while it sounds differs for a while (see dsp_equivalence_test.js).
-// usage: node tests/worklet_wasm_test.js <lich_dsp.wasm>      build: em++ -O2 -std=c++17 src/lich_dsp.cpp -o lich_dsp.wasm -s STANDALONE_WASM=1 --no-entry -s INITIAL_MEMORY=48MB -s ALLOW_MEMORY_GROWTH=1
+// usage: node tests/worklet_wasm_test.js <lich_dsp.wasm>      the engine: preview/lich_dsp.wasm (compiled; its C++ source is not public)
 const fs = require('fs');
 const SR = 48000, N = 1024, NL = 19, BLOCK = 128;
 const wasm = fs.readFileSync(process.argv[2]);

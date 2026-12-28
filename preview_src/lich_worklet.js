@@ -475,7 +475,7 @@ class LichProcessor extends AudioWorkletProcessor {
     }
   }
 
-  // the engine: src/lich_dsp.cpp compiled to WebAssembly. Everything that is sound lives there; this file keeps the sequencer, the clips, the song and the messages.
+  // the engine: lich_dsp.wasm (C++ compiled to WebAssembly, the source is not public). Everything that is sound lives there; this file keeps the sequencer, the clips, the song and the messages.
   wasmInit(o) {
     const ex = new WebAssembly.Instance(new WebAssembly.Module(o.wasm), { env: { emscripten_notify_memory_growth() {} } }).exports;
     const E = {};
