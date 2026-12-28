@@ -61,7 +61,7 @@ WebAssembly (Emscripten `-O2`, Node), Intel Core i5-8250U, 48 kHz:
 | --- | --- |
 | one stereo voice | 20 ns a sample, 0.1 % of one core |
 | heap allocations while playing and while rebuilding the tables | none |
-| rebuild of the tables after a change of parameters | 2.3 ms |
+| rebuild of the tables after a change of parameters | 1.2 ms |
 | memory of one set of tables | 696 KB |
 | largest spurious component (aliasing and interpolation), notes 24 to 108, three parameter sets | -69 dB in the worst case, down to -174 dB |
 | `s = 0` against the closed form of the discrete summation formula (Moorer, 1976) | 2.2e-7 of the peak |
