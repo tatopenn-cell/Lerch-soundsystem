@@ -941,8 +941,8 @@ if (_ib) _ib.onclick = async () => { if (!window._dp) return; window._dp.prompt(
 
 </script>
 <script>
-// the heavy parts (the 3D views of the lab, SOUND and MUSIC 3D) are for the app: the installed page, the offline package, or ?full; the site stays light
-window.APP = matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:' || /[?&]full\b/.test(location.search);
+// the heavy parts (the 3D views of the lab, SOUND and MUSIC 3D) are for the app: the installed page, the offline package (it runs on localhost), or ?full; the site stays light
+window.APP = matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1' || /[?&]full\b/.test(location.search);
 </script>
 <script src="loops.js?v=1"></script>
 <aside id="songPanel" class="song-panel" aria-hidden="true">
