@@ -2,9 +2,9 @@ name: Engine test
 on:
   push:
     branches: [ main ]
-    paths: [ 'src/**', 'vst3/src/**', 'tests/**', 'preview_src/**', '.github/workflows/engine_test.yml' ]
+    paths: [ 'src/**', 'tests/**', 'preview_src/**', '.github/workflows/engine_test.yml' ]
   pull_request:
-    paths: [ 'src/**', 'vst3/src/**', 'tests/**', 'preview_src/**' ]
+    paths: [ 'src/**', 'tests/**', 'preview_src/**' ]
   workflow_dispatch:
 
 jobs:
